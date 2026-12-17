@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -32,6 +33,10 @@ func NewTunnel(cfg Config) *Tunnel {
 }
 
 func (t *Tunnel) Start(password string) error {
+	if err := checkLocalPortAvailable(t.config.LocalHost, t.config.LocalPort); err != nil {
+		return err
+	}
+
 	addr := net.JoinHostPort(t.config.SSHHost, strconv.Itoa(t.config.SSHPort))
 	cfg := &ssh.ClientConfig{
 		User:            t.config.SSHUser,
@@ -39,13 +44,21 @@ func (t *Tunnel) Start(password string) error {
 		Timeout:         30 * time.Second,
 	}
 
-	home, _ := os.UserHomeDir()
-	keyPath := filepath.Join(home, ".ssh", "id_rsa")
+	keyPath, err := resolveKeyPath(t.config.KeyPath)
+	if err != nil {
+		return err
+	}
 	key, err := os.ReadFile(keyPath)
-	if err == nil {
+	if err != nil {
+		if t.config.KeyPath != "" {
+			return fmt.Errorf("cannot read SSH key %q: %w", keyPath, err)
+		}
+	} else {
 		signer, signerErr := ssh.ParsePrivateKey(key)
 		if signerErr == nil {
 			cfg.Auth = append(cfg.Auth, ssh.PublicKeys(signer))
+		} else if t.config.KeyPath != "" {
+			return fmt.Errorf("cannot parse SSH key %q: %w", keyPath, signerErr)
 		}
 	}
 
@@ -83,6 +96,26 @@ func (t *Tunnel) Start(password string) error {
 		t.config.SSHPort, t.config.RemotePort)
 
 	return nil
+}
+
+// resolveKeyPath expands a leading "~" and falls back to the default
+// ~/.ssh/id_rsa when no explicit key path is configured.
+func resolveKeyPath(p string) (string, error) {
+	p = strings.TrimSpace(p)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("cannot determine home directory: %w", err)
+	}
+	if p == "" {
+		return filepath.Join(home, ".ssh", "id_rsa"), nil
+	}
+	if p == "~" {
+		return home, nil
+	}
+	if strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		return filepath.Join(home, p[2:]), nil
+	}
+	return p, nil
 }
 
 func (t *Tunnel) acceptLoop() {

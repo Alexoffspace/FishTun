@@ -30,6 +30,8 @@ Persisted between runs; GUI pre-fills with saved values.
 Saved hosts stored at `~/.config/FishTun/hosts` in INI format (`[name]` sections with `KEY="value"`).
 Passwords are never persisted.
 
+SSH private key path is configurable (`KEY_PATH` in config/hosts, `KeyPath` in `Config`/`SavedHost`); empty falls back to `~/.ssh/id_rsa`. `App.PickKeyFile()` opens the native OS file dialog via Wails `runtime.OpenFileDialog` (cross-platform).
+
 ## Source files
 
 | File | Lines | Purpose |
@@ -62,6 +64,10 @@ Passwords are never persisted.
 Tray uses `github.com/energye/systray` via `RunWithExternalLoop` (started in `main` before `wails.Run`); click handlers dispatch to Wails only through non-blocking channel sends. `HideWindowOnClose` must stay off: with it enabled Wails hides the window in `OnClose` and never calls `OnBeforeClose`, so the X button bypasses the tray-hide logic. `OnBeforeClose` is the single hide path and never blocks: it shows the window, emits the `confirm-close` event and returns `true` (close cancelled). The Vue app renders an in-app popup with **System tray** (`HideToTray`: `runtime.Hide`) and **Close app** (`ExitApp`: sets `quitting` then `runtime.Quit`). Never use `runtime.MessageDialog` here — Win32 `QuestionDialog` is hard-limited to Yes/No labels.
 
 Icons: `icon.png` (repository root) is the single source of truth. Windows tray/window need an ICO container (Win32 rejects raw PNG), so run `go run genico.go` after changing `icon.png`: it regenerates root `icon.ico` (16/32/48 as DIB, 256 as PNG) and mirrors it to `build/windows/icon.ico` for the Wails exe resource. `main.go` embeds both and picks via `trayIcon()` — ICO on Windows, PNG elsewhere (Linux GTK/`Linux.Options.Icon`, macOS).
+
+## Window size
+
+Startup size is adaptive and persisted: `app.applyStartupWindowSize` (called from `OnStartup`) restores `WINDOW_WIDTH`/`WINDOW_HEIGHT` from `config` when present, otherwise derives a size from the current screen's logical `Size` (60–85% of the screen, clamped to the 520×680 default range), clamps it to the screen, and lowers `MinWidth`/`MinHeight` when the screen is smaller than 480×600. `onBeforeClose` saves the current normal window size (skipped when maximised/minimised/fullscreen). `main.go` keeps 520×680 as the pre-`OnStartup` fallback.
 
 ## Release
 

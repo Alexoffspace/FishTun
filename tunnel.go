@@ -24,6 +24,21 @@ func openURL(urlStr string) error {
 	return exec.Command(cmd, append(args, urlStr)...).Start()
 }
 
+// checkLocalPortAvailable verifies that the local address can be bound before
+// opening the SSH connection, so a busy port fails fast with a clear message.
+func checkLocalPortAvailable(localHost string, localPort int) error {
+	if localPort == 0 {
+		return nil
+	}
+	addr := net.JoinHostPort(localHost, strconv.Itoa(localPort))
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("local port %s is already in use: %w", addr, err)
+	}
+	l.Close()
+	return nil
+}
+
 func waitForLocalPort(localHost string, localPort int, timeoutSec int) error {
 	deadline := time.Now().Add(time.Duration(timeoutSec) * time.Second)
 	addr := net.JoinHostPort(localHost, strconv.Itoa(localPort))

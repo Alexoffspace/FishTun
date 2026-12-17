@@ -7,6 +7,12 @@ export interface Config {
   LocalHost: string
   RemoteCmd: string
   DisconnectCmd: string
+  KeyPath: string
+  WindowWidth: number
+  WindowHeight: number
+  WindowX: number
+  WindowY: number
+  WindowPosSet: boolean
 }
 
 export interface SavedHost {
@@ -19,6 +25,7 @@ export interface SavedHost {
   LocalHost: string
   RemoteCmd: string
   DisconnectCmd: string
+  KeyPath: string
 }
 
 export interface TunnelInfo {

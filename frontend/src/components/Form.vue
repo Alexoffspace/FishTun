@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, watch } from 'vue'
 import type { Config } from '../types'
+import { PickKeyFile } from '../../wailsjs/go/main/App'
 
 const props = defineProps<{
   config: Config
@@ -24,6 +25,7 @@ const form = reactive({
   password: '',
   remoteCmd: props.config.RemoteCmd,
   disconnectCmd: props.config.DisconnectCmd,
+  keyPath: props.config.KeyPath || '',
 })
 
 watch(() => props.initialName, (name) => {
@@ -39,6 +41,7 @@ watch(() => ({ ...props.config }), (cfg) => {
   form.localHost = cfg.LocalHost || '127.0.0.1'
   form.remoteCmd = cfg.RemoteCmd
   form.disconnectCmd = cfg.DisconnectCmd
+  form.keyPath = cfg.KeyPath || ''
 })
 
 function parsePort(s: string, def: number): number {
@@ -56,6 +59,21 @@ function buildConfig(): Config {
     LocalHost: form.localHost,
     RemoteCmd: form.remoteCmd,
     DisconnectCmd: form.disconnectCmd,
+    KeyPath: form.keyPath.trim(),
+    WindowWidth: props.config.WindowWidth || 0,
+    WindowHeight: props.config.WindowHeight || 0,
+    WindowX: props.config.WindowX || 0,
+    WindowY: props.config.WindowY || 0,
+    WindowPosSet: props.config.WindowPosSet || false,
+  }
+}
+
+async function pickKeyFile() {
+  try {
+    const path = await PickKeyFile()
+    if (path) form.keyPath = path
+  } catch (e) {
+    console.error('PickKeyFile failed', e)
   }
 }
 
@@ -109,6 +127,15 @@ function handleSave() {
     <div class="field">
       <label>Password</label>
       <input v-model="form.password" type="password" placeholder="leave empty for key auth" :disabled="connecting" />
+    </div>
+    <div class="field">
+      <label>Key</label>
+      <div class="key-row">
+        <input v-model="form.keyPath" type="text" placeholder="~/.ssh/id_rsa (default)" :disabled="connecting" />
+        <button class="btn btn-secondary key-browse" type="button" :disabled="connecting" @click="pickKeyFile">
+          Browse
+        </button>
+      </div>
     </div>
 
     <div class="section-title">Remote Command</div>
@@ -221,6 +248,29 @@ function handleSave() {
 
 .field select:disabled {
   opacity: 0.5;
+}
+
+.key-row {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.key-row input {
+  min-width: 0;
+}
+
+.key-browse {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+
+.key-browse:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-row {

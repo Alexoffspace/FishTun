@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 
 const props = defineProps<{
   logs: string[]
@@ -11,6 +11,8 @@ const emit = defineEmits<{
 }>()
 
 const logContainer = ref<HTMLDivElement | null>(null)
+
+const lastLog = computed(() => (props.logs.length > 0 ? props.logs[props.logs.length - 1] : ''))
 
 watch(
   () => props.logs.length,
@@ -34,136 +36,119 @@ watch(
 </script>
 
 <template>
-  <div class="log-section" :class="{ expanded }">
-    <div class="log-header">
-      <span class="log-title">Console</span>
-      <button
-        class="log-expand"
-        :title="expanded ? 'Restore' : 'Expand to full window'"
-        :aria-label="expanded ? 'Restore console' : 'Expand console to full window'"
-        :aria-pressed="expanded"
-        @click="emit('toggle-expand')"
-      >
-        <svg v-if="!expanded" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+  <footer class="log-drawer" :class="{ expanded }">
+    <button
+      class="log-bar"
+      :title="expanded ? 'Collapse console' : 'Expand console'"
+      :aria-expanded="expanded"
+      @click="emit('toggle-expand')"
+    >
+      <span class="log-chevron" :class="{ up: expanded }" aria-hidden="true">
+        <svg viewBox="0 0 16 16" width="12" height="12">
           <path
-            d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4"
+            d="M4 10l4-4 4 4"
             fill="none"
             stroke="currentColor"
-            stroke-width="1.5"
+            stroke-width="1.6"
             stroke-linecap="round"
             stroke-linejoin="round"
           />
         </svg>
-        <svg v-else viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-          <path
-            d="M2 6h4V2M14 6h-4V2M2 10h4v4M14 10h-4v4"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
-    </div>
-    <div ref="logContainer" class="log-list">
+      </span>
+      <span class="log-label">Console</span>
+      <span v-if="!expanded" class="log-last">{{ lastLog || 'No output yet' }}</span>
+      <span v-else class="log-count">{{ logs.length }} lines</span>
+    </button>
+
+    <div v-if="expanded" ref="logContainer" class="log-list">
       <div v-for="(line, i) in logs" :key="i" class="log-line">{{ line }}</div>
       <div v-if="logs.length === 0" class="log-empty">No output yet</div>
     </div>
-  </div>
+  </footer>
 </template>
 
 <style scoped>
-@keyframes expandIn {
-  from { max-height: 0; opacity: 0; margin-top: 0; }
-  to { max-height: 160px; opacity: 1; margin-top: 8px; }
-}
-
-@keyframes fadeInSlide {
-  from { opacity: 0; transform: translateX(-6px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-.log-section {
-  margin-top: 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
-  max-height: 160px;
+.log-drawer {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  animation: expandIn 0.4s ease-out;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
 }
 
-.log-section.expanded {
-  position: fixed;
-  inset: 0;
-  z-index: 900;
-  margin: 0;
-  max-height: none;
-  border: none;
-  border-radius: 0;
-  background: var(--bg-primary);
-  animation: none;
+.log-drawer.expanded {
+  height: 36vh;
+  min-height: 160px;
+  max-height: 50vh;
 }
 
-.log-header {
+.log-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 600;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
   color: var(--text-secondary);
-  padding: 4px 6px 4px 10px;
-  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  flex-shrink: 0;
+  transition: color 0.2s, background 0.2s;
+}
+
+.log-bar:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.log-chevron {
+  display: inline-flex;
+  transition: transform 0.2s ease;
+}
+
+.log-chevron.up {
+  transform: rotate(180deg);
+}
+
+.log-label {
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+  flex-shrink: 0;
 }
 
-.log-section.expanded .log-header {
-  padding: 8px 12px;
-}
-
-.log-title {
+.log-last {
   flex: 1;
+  min-width: 0;
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.85;
 }
 
-.log-expand {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: color 0.2s, background 0.2s, border-color 0.2s;
-}
-
-.log-expand:hover {
-  color: var(--text-primary);
-  background: var(--btn-secondary-bg);
-  border-color: var(--btn-secondary-border);
+.log-count {
+  margin-left: auto;
+  flex-shrink: 0;
+  opacity: 0.7;
 }
 
 .log-list {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 6px 10px;
+  padding: 6px 12px 10px;
+  border-top: 1px solid var(--border);
   font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
   font-size: 12px;
   line-height: 1.5;
 }
 
-.log-section.expanded .log-list {
-  padding: 12px 16px;
-}
-
 .log-line {
   color: var(--text-secondary);
   word-break: break-all;
-  animation: fadeInSlide 0.3s ease-out;
 }
 
 .log-empty {

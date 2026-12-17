@@ -25,6 +25,12 @@ type Config struct {
 	LocalHost     string `json:"LocalHost"`
 	RemoteCmd     string `json:"RemoteCmd"`
 	DisconnectCmd string `json:"DisconnectCmd"`
+	KeyPath       string `json:"KeyPath"`
+	WindowWidth   int    `json:"WindowWidth"`
+	WindowHeight  int    `json:"WindowHeight"`
+	WindowX       int    `json:"WindowX"`
+	WindowY       int    `json:"WindowY"`
+	WindowPosSet  bool   `json:"WindowPosSet"`
 }
 
 type SavedHost struct {
@@ -119,6 +125,26 @@ func LoadConfig() Config {
 			config.RemoteCmd = val
 		case "DISCONNECT_CMD":
 			config.DisconnectCmd = val
+		case "KEY_PATH":
+			config.KeyPath = val
+		case "WINDOW_WIDTH":
+			if v, err := strconv.Atoi(val); err == nil {
+				config.WindowWidth = v
+			}
+		case "WINDOW_HEIGHT":
+			if v, err := strconv.Atoi(val); err == nil {
+				config.WindowHeight = v
+			}
+		case "WINDOW_X":
+			if v, err := strconv.Atoi(val); err == nil {
+				config.WindowX = v
+				config.WindowPosSet = true
+			}
+		case "WINDOW_Y":
+			if v, err := strconv.Atoi(val); err == nil {
+				config.WindowY = v
+				config.WindowPosSet = true
+			}
 		}
 	}
 	return config
@@ -143,6 +169,11 @@ SSH_PORT="%d"
 LOCAL_HOST="%s"
 REMOTE_CMD="%s"
 DISCONNECT_CMD="%s"
+KEY_PATH="%s"
+WINDOW_WIDTH="%d"
+WINDOW_HEIGHT="%d"
+WINDOW_X="%d"
+WINDOW_Y="%d"
 `, time.Now().Format(time.RFC3339),
 		cfg.LocalPort,
 		cfg.RemotePort,
@@ -152,6 +183,11 @@ DISCONNECT_CMD="%s"
 		cfg.LocalHost,
 		cfg.RemoteCmd,
 		cfg.DisconnectCmd,
+		cfg.KeyPath,
+		cfg.WindowWidth,
+		cfg.WindowHeight,
+		cfg.WindowX,
+		cfg.WindowY,
 	)
 	f.WriteString(content)
 }
@@ -245,6 +281,8 @@ func LoadHosts() []SavedHost {
 			current.RemoteCmd = val
 		case "DISCONNECT_CMD":
 			current.DisconnectCmd = val
+		case "KEY_PATH":
+			current.KeyPath = val
 		}
 	}
 	flush()
@@ -271,7 +309,8 @@ func SaveHosts(hosts []SavedHost) {
 		fmt.Fprintf(&b, "SSH_PORT=\"%d\"\n", h.SSHPort)
 		fmt.Fprintf(&b, "LOCAL_HOST=\"%s\"\n", escapeHostValue(h.LocalHost))
 		fmt.Fprintf(&b, "REMOTE_CMD=\"%s\"\n", escapeHostValue(h.RemoteCmd))
-		fmt.Fprintf(&b, "DISCONNECT_CMD=\"%s\"\n\n", escapeHostValue(h.DisconnectCmd))
+		fmt.Fprintf(&b, "DISCONNECT_CMD=\"%s\"\n", escapeHostValue(h.DisconnectCmd))
+		fmt.Fprintf(&b, "KEY_PATH=\"%s\"\n\n", escapeHostValue(h.KeyPath))
 	}
 	f.WriteString(b.String())
 }

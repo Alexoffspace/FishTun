@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -55,7 +57,91 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	a.applyStartupWindowSize(ctx)
 	go a.handleTrayEvents()
+}
+
+// applyStartupWindowSize sizes the window for the current screen. A saved size
+// is restored when present; otherwise the size adapts to the screen's logical
+// work area. The result is clamped to the screen and the minimum size is
+// lowered when the screen is smaller than the default minimum.
+func (a *App) applyStartupWindowSize(ctx context.Context) {
+	const (
+		defaultW = 520
+		defaultH = 680
+		minW     = 480
+		minH     = 600
+	)
+	screens, err := runtime.ScreenGetAll(ctx)
+	if err != nil || len(screens) == 0 {
+		return
+	}
+	var screen *runtime.Screen
+	for i := range screens {
+		if screens[i].IsCurrent {
+			screen = &screens[i]
+			break
+		}
+	}
+	if screen == nil {
+		for i := range screens {
+			if screens[i].IsPrimary {
+				screen = &screens[i]
+				break
+			}
+		}
+	}
+	if screen == nil {
+		screen = &screens[0]
+	}
+	sw, sh := screen.Size.Width, screen.Size.Height
+	if sw <= 0 || sh <= 0 {
+		return
+	}
+
+	w, h := a.config.WindowWidth, a.config.WindowHeight
+	if w <= 0 || h <= 0 {
+		w = clampInt(defaultW, int(float64(sw)*0.6), int(float64(sw)*0.85))
+		h = clampInt(defaultH, int(float64(sh)*0.6), int(float64(sh)*0.85))
+	}
+	w = minInt(w, sw)
+	h = minInt(h, sh)
+	runtime.WindowSetMinSize(ctx, minInt(minW, sw), minInt(minH, sh))
+	runtime.WindowSetSize(ctx, w, h)
+	if a.config.WindowPosSet {
+		x := clampInt(a.config.WindowX, 0, maxInt(0, sw-w))
+		y := clampInt(a.config.WindowY, 0, maxInt(0, sh-h))
+		runtime.WindowSetPosition(ctx, x, y)
+	} else {
+		runtime.WindowCenter(ctx)
+	}
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func clampInt(v, lo, hi int) int {
+	if lo > hi {
+		lo = hi
+	}
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func (a *App) handleTrayEvents() {
@@ -91,6 +177,7 @@ func (a *App) showWindow() {
 // is cancelled and the frontend is asked (in-app popup) whether to exit or keep
 // running in the tray. The decision arrives asynchronously via ExitApp/HideToTray.
 func (a *App) onBeforeClose(ctx context.Context) bool {
+	a.saveWindowSize(ctx)
 	a.trayMu.Lock()
 	quitting := a.quitting
 	a.trayMu.Unlock()
@@ -111,6 +198,26 @@ func (a *App) onBeforeClose(ctx context.Context) bool {
 	runtime.WindowShow(a.ctx)
 	runtime.EventsEmit(a.ctx, "confirm-close")
 	return true
+}
+
+// saveWindowSize persists the current normal window size. Maximised,
+// minimised and fullscreen states are skipped so the restored size stays
+// usable on the next launch.
+func (a *App) saveWindowSize(ctx context.Context) {
+	if runtime.WindowIsMaximised(ctx) || runtime.WindowIsMinimised(ctx) || runtime.WindowIsFullscreen(ctx) {
+		return
+	}
+	w, h := runtime.WindowGetSize(ctx)
+	if w <= 0 || h <= 0 {
+		return
+	}
+	x, y := runtime.WindowGetPosition(ctx)
+	a.config.WindowWidth = w
+	a.config.WindowHeight = h
+	a.config.WindowX = x
+	a.config.WindowY = y
+	a.config.WindowPosSet = true
+	SaveConfig(a.config)
 }
 
 // ExitApp quits the application after the user confirmed the close popup.
@@ -268,7 +375,7 @@ func (a *App) emitTunnelsUpdate() {
 	runtime.EventsEmit(a.ctx, "tunnels", infos)
 }
 
-func (a *App) Connect(sshUser, sshHost string, sshPort, localPort, remotePort int, password, localHost, remoteCmd, disconnectCmd string) error {
+func (a *App) Connect(sshUser, sshHost string, sshPort, localPort, remotePort int, password, localHost, remoteCmd, disconnectCmd, keyPath string) error {
 	cfg := Config{
 		SSHUser:       sshUser,
 		SSHHost:       sshHost,
@@ -278,6 +385,7 @@ func (a *App) Connect(sshUser, sshHost string, sshPort, localPort, remotePort in
 		LocalHost:     localHost,
 		RemoteCmd:     remoteCmd,
 		DisconnectCmd: disconnectCmd,
+		KeyPath:       keyPath,
 	}
 
 	tunnelID := tunnelID(localHost, localPort)
@@ -441,6 +549,24 @@ func (a *App) GetConnectedInfo() string {
 
 func (a *App) Config() Config {
 	return a.config
+}
+
+// PickKeyFile opens the native OS file dialog to choose an SSH private key.
+// Returns an empty string when the user cancels.
+func (a *App) PickKeyFile() (string, error) {
+	home, _ := os.UserHomeDir()
+	defaultDir := ""
+	if home != "" {
+		defaultDir = filepath.Join(home, ".ssh")
+	}
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:            "Select SSH private key",
+		DefaultDirectory: defaultDir,
+	})
+	if err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 func (a *App) MinimizeToTray() {
